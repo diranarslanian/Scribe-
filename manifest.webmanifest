@@ -1,0 +1,15 @@
+{
+  "name": "Scribe",
+  "short_name": "Scribe",
+  "description": "Dictée médicale imprimée sur le formulaire AH-600.",
+  "lang": "fr-CA",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3f1ec",
+  "theme_color": "#0f5b50",
+  "icons": [
+    { "src": "icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
