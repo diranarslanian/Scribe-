@@ -1,5 +1,5 @@
 // Scribe — cache hors ligne de l'application (aucune donnée de note n'y passe).
-const CACHE = 'scribe-v2.0.0';
+const CACHE = 'scribe-v2.1.0';
 const FILES = ['./', 'index.html', 'ah600.png', 'icon-180.png', 'icon-512.png', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
