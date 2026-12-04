@@ -37,12 +37,16 @@
   }
 
   function blocks(orders) {
-    var out = { rx: [], nph: [] }, cur = null;
+    var out = { rx: [], nph: [] }, cur = null, seen = { rx: {}, nph: {} };
     String(orders || '').split('\n').forEach(function (raw) {
       var k = headKind(raw);
       if (k) { cur = k; return; }
       var t = raw.replace(/\*\*|__/g, '').replace(/^\s*[-*•–—]\s*/, '').replace(/\s+/g, ' ').trim();
       if (!t || !cur || /^aucune?$/i.test(t)) return;
+      // Une ordonnance identique (à la ponctuation et aux accents près) n'est inscrite qu'une fois.
+      var key = norm(t).replace(/[.,]+$/, '').replace(/\s+/g, '');
+      if (seen[cur][key]) return;
+      seen[cur][key] = true;
       out[cur].push(t);
     });
     return out;
