@@ -12,15 +12,24 @@
   var FPX = 12;                    // taille du texte sur les formulaires (9 pt)
 
   // ───────────────────────── Séparation note / ordonnances ─────────────────────────
-  var HEAD_RX = /^[\s#*_>\-]*ordonnances?\s+pharmacologiques?[\s*_:]*$/i;
-  var HEAD_NPH = /^[\s#*_>\-]*ordonnances?\s+non[\s\-]*pharmacologiques?(\s+et\s+investigations?(\s+initiales?)?)?[\s*_:]*$/i;
+  // Titre de bloc, tolérant : markdown, numérotation, tirets Unicode, suffixe (« et investigations
+  // initiales à l'urgence », « (REG0455) »…), et éléments éventuels sur la même ligne après « : ».
+  var HEAD = /^ordonnances?\s+(non\s*-?\s*)?pharmaco(?:logiques?)?\b([^:]{0,90})(?::(.*))?$/;
+  // Suffixes de titre admis ; toute autre suite (« … remises au patient ») = phrase de la note.
+  var HEAD_SUFFIX = /^\s*(\(.*\)|-?\s*reg\s*\d+|(et|\/|-)\s*(investigations?|examens?)\b.*)?\s*$/;
 
-  function headKind(line) {
-    var l = String(line).normalize('NFC');
-    if (HEAD_NPH.test(l)) return 'nph';
-    if (HEAD_RX.test(l)) return 'rx';
-    return null;
+  function headInfo(line) {
+    var raw = String(line).normalize('NFC');
+    var l = raw.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+      .replace(/[‐-―−]/g, '-').replace(/[*_]/g, '')
+      .replace(/^[\s#>\-•–—\d.)]*/, '').replace(/\s+/g, ' ').trim();
+    var m = HEAD.exec(l);
+    if (!m || !HEAD_SUFFIX.test(m[2])) return null;
+    var c = raw.indexOf(':');
+    var rest = m[3] != null && c >= 0 ? raw.slice(c + 1).replace(/[*_]/g, '').trim() : '';
+    return { k: m[1] ? 'nph' : 'rx', rest: rest };
   }
+  function headKind(line) { var h = headInfo(line); return h ? h.k : null; }
 
   /** Coupe le texte collé : tout ce qui suit le premier titre d'ordonnances sort de la note. */
   function splitPasted(text) {
@@ -38,16 +47,25 @@
 
   function blocks(orders) {
     var out = { rx: [], nph: [] }, cur = null, seen = { rx: {}, nph: {} };
-    String(orders || '').split('\n').forEach(function (raw) {
-      var k = headKind(raw);
-      if (k) { cur = k; return; }
-      var t = raw.replace(/\*\*|__/g, '').replace(/^\s*[-*•–—]\s*/, '').replace(/\s+/g, ' ').trim();
+    var add = function (raw) {
+      var t = raw.replace(/\*\*|__/g, '').replace(/^\s*[-*•–—]\s*/, '').replace(/\s+/g, ' ')
+        .replace(/[\s.;]+$/, '').trim();
       if (!t || !cur || /^aucune?$/i.test(t)) return;
       // Une ordonnance identique (à la ponctuation et aux accents près) n'est inscrite qu'une fois.
       var key = norm(t).replace(/[.,]+$/, '').replace(/\s+/g, '');
       if (seen[cur][key]) return;
       seen[cur][key] = true;
       out[cur].push(t);
+    };
+    String(orders || '').split('\n').forEach(function (raw) {
+      var h = headInfo(raw);
+      if (h) {
+        cur = h.k;
+        // Éléments écrits sur la ligne du titre : « ORDONNANCES NON PHARMACOLOGIQUES : FSC, ECG »
+        if (h.rest) (cur === 'nph' ? h.rest.split(/\s*;\s*/) : [h.rest]).forEach(add);
+        return;
+      }
+      add(raw);
     });
     return out;
   }
@@ -218,9 +236,22 @@
     st.rows.push({ d: fdate(ms), h: ftime(ms), t: text });
   }
 
+  /** « FSC, créatinine et troponine » → 3 éléments, seulement si chaque morceau est un libellé connu. */
+  function splitList(line) {
+    var parts = line.split(/\s*;\s*|,\s+(?!\d)|\s+\+\s+|\s+et\s+/i).map(function (p) { return p.trim(); }).filter(Boolean);
+    if (parts.length < 2) return null;
+    for (var i = 0; i < parts.length; i++) if (!matchLine(parts[i])) return null;
+    return parts;
+  }
+
   function parseNph(lines, note) {
     var st = emptyNph(note), ms = (note && note.date) || Date.now();
+    var flat = [];
     lines.forEach(function (line) {
+      var parts = splitList(line);
+      if (parts) flat.push.apply(flat, parts); else flat.push(line);
+    });
+    flat.forEach(function (line) {
       var m = matchLine(line);
       if (!m) { st.unmatched++; addFree(st, line, ms); return; }
       var it = m.it, v = m.v;
